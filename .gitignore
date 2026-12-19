@@ -9,3 +9,4 @@ __pycache__/
 *.txz
 *.vdi
 test-results/
+*.dump

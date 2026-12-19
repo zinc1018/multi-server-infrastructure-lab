@@ -58,3 +58,17 @@ curl -fsS "$base/api/live"
 curl -fsS --retry 10 --retry-delay 2 --retry-all-errors "$base/api/health"
 curl -fsS "$base/api/invoices" | python3 -c 'import json,sys; rows=json.load(sys.stdin); assert len(rows)==7 and sum(r["conflicts"] for r in rows)==1'
 echo "PASS database outage, recovery and persisted decisions"
+# Restore into an empty database within this disposable CI project.
+dbexec=("${stack[@]}" exec -T db)
+"${dbexec[@]}" createdb -U labadmin recovery_check
+"${dbexec[@]}" pg_dump -U labadmin -Fc lab |
+    "${dbexec[@]}" pg_restore -U labadmin --exit-on-error -d recovery_check
+for database in lab recovery_check; do
+    "${dbexec[@]}" psql -U labadmin -d "$database" -XAt -v ON_ERROR_STOP=1 \
+        -c 'SELECT * FROM purchase_orders ORDER BY po' \
+        -c 'SELECT * FROM invoices ORDER BY supplier, number' \
+        -c 'SELECT * FROM events ORDER BY id' > "$work/$database.rows"
+done
+test -s "$work/lab.rows"
+cmp "$work/lab.rows" "$work/recovery_check.rows"
+echo "PASS restored orders, invoices and events match the source"

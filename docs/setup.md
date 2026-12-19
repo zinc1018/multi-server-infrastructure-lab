@@ -1,6 +1,6 @@
 # Rebuild the two-VM lab
 
-Use fresh lab VMs with SSH configured. The commands assume VirtualBox on Windows, FreeBSD 15.2 amd64 with ZFS pool `zroot1`, and Ubuntu with NetworkManager, Docker Engine and Compose v2. Copy the relevant directory from this repository to each VM. Adapt device names and paths to your installation. Skip existing rules, datasets and files on an established lab.
+Use fresh lab VMs with SSH configured. The commands assume VirtualBox on Windows, FreeBSD 15.2 amd64 with ZFS pool `zroot1`, and Ubuntu with NetworkManager, Docker Engine and Compose v2. Copy the repository to both guests. Use the same revision on each. Adapt device names and paths to your installation. Skip existing rules, datasets and files on an established lab.
 
 ## 1. Connect the guests
 
@@ -37,16 +37,18 @@ ping -c 4 192.168.50.10
 
 ## 2. Start the Ubuntu backend
 
-From the repository's `ubuntu/` directory on a fresh VM, run the following. Compose merges both YAML files. Leave the original web service stopped. If the original lab is running, avoid rebuilding over its image or reusing its container names.
+Run from `ubuntu/` on the Ubuntu VM. The default override publishes FastAPI only on 192.168.50.20. The backend starts PostgreSQL and a one-time import service as dependencies. Use a fresh project name to isolate this volume. Check that the previous backend has released port 8000 before switching. Keep its configuration for rollback.
 
 ```sh
-docker compose config
-docker compose up -d --build --no-deps backend
-docker compose ps -a
-curl -i http://192.168.50.20:8000/api/health
+# First setup only. Never replace an existing .env for an initialized volume.
+sh configure.sh
+docker compose -p invoice-lab config --quiet
+docker compose -p invoice-lab up -d --build --wait backend
+docker compose -p invoice-lab ps -a
+python3 ../tests/smoke.py http://192.168.50.20:8000 --api-only
 ```
 
-Allow TCP 8000 from the FreeBSD private address on the isolated network if required. Keep this unauthenticated service off public interfaces.
+An importer exit status of zero is expected. Keep PostgreSQL internal. Only trusted lab hosts should be able to reach TCP 8000.
 
 ## 3. Prepare the ZFS clone
 
@@ -100,12 +102,24 @@ jls
 jexec web01 fetch -qo - http://192.168.50.20:8000/api/health
 jexec web01 pkg install nginx
 jexec web01 sysrc nginx_enable=YES
-N=/usr/local/jails/containers/web01/usr/local/etc/nginx
+# Start here for an existing web01 jail with NGINX already installed.
+# Run from the repository's freebsd/ directory.
+J=/usr/local/jails/containers/web01
+install -d "$J/usr/local/www/invoice-lab"
+install -m 644 ../ubuntu/dashboard/* "$J/usr/local/www/invoice-lab/"
+N="$J/usr/local/etc/nginx"
 mkdir -p "$N/conf.d"
-cp -n "$N/nginx.conf" "$N/nginx.conf.bak"
+cp "$N/nginx.conf" "$N/nginx.conf.before-invoices"
+if test -f "$N/conf.d/fastapi.conf"; then cp "$N/conf.d/fastapi.conf" "$N/fastapi.conf.before-invoices"; fi
 cp fastapi.conf "$N/conf.d/"
 cp nginx.conf "$N/"
-jexec web01 /usr/local/sbin/nginx -t && jexec web01 service nginx start
+jexec web01 /usr/local/sbin/nginx -t && {
+    if jexec web01 service nginx status; then
+        jexec web01 service nginx reload
+    else
+        jexec web01 service nginx start
+    fi
+}
 ```
 
-For a running proxy use reload after validation. Run the smoke test from Windows. See [verification](verification.md) for fault isolation and recovery.
+On Windows run `py tests/smoke.py http://127.0.0.1:8081` from the checkout. Verify six rows on a clean seed, three review exceptions and a one-cent variance on INV-1045. See [operations](operations.md) for recovery. The expanded two-VM rollout is a deployment procedure awaiting validation on the guests.

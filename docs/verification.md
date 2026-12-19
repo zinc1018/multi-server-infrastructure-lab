@@ -1,6 +1,6 @@
-# Verification record • 19 December 2026
+# Original infrastructure verification · 19 December 2026
 
-These results come from the original lab session. The Windows browser checks were manually confirmed. Localhost addresses work only on the machine hosting the VMs.
+These historical checks predate the PostgreSQL dashboard and its new homepage. To reproduce the original version use [commit 03afd83](https://github.com/zinc1018/multi-server-infrastructure-lab/tree/03afd837e9b85a06b0f39dd6568631dc0532445f). These results come from the original lab session. The Windows browser checks were manually confirmed. Localhost addresses work only on the machine hosting the VMs.
 
 | Test | Observation |
 |---|---|
@@ -23,7 +23,9 @@ The initial pool check reported **ONLINE**. The 36.9 G free shown by `zpool list
 
 The screenshots are cropped excerpts from the original setup session. The [NAT settings](screenshots/virtualbox-nat.png) show the first adapter before the internal network was added. Browser results are documented from manual checks.
 
-## Repeat the checks
+## Repeat the original checks
+
+Use the linked historical checkout for all commands below. The current smoke test also requires the new dashboard and invoice endpoints.
 
 From the repository root on Ubuntu, check the API directly.
 
@@ -43,7 +45,7 @@ From Windows, run `py tests/smoke.py`. A failed request, wrong body or unexpecte
 ## Isolate a failure
 
 - If the backend fails locally, inspect `docker compose ps -a` and `docker compose logs --tail=30 backend` from the Ubuntu project directory. A previous exit code 255 had no recorded error and OOMKilled was false. The cause remains unknown.
-- If the host succeeds and web01 fails, check `jexec web01 ifconfig`. In this lab em1 initially lacked the private address inside the jail. Allowing both addresses in web01.conf and restarting the jail restored connectivity.
+- If the host succeeds and web01 fails, check `jexec web01 ifconfig`. In this lab em1 initially lacked the private address inside the jail. Direct API requests already worked. Adding the second address to web01.conf and restarting the jail made the private address visible inside web01.
 - If direct API access works but proxy requests return 404, check the upstream URL. A trailing slash can remove the /api/ prefix.
 - If only Windows fails, check the TCP 8081 forward to guest port 80. A TCP test alone cannot validate a response body.
 

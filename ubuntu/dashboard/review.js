@@ -69,6 +69,8 @@ function render() {
   detail(selected);
 }
 async function refresh() {
+  const controls=document.querySelectorAll('nav button, input');
+  controls.forEach(control=>control.disabled=true);
   $('#refresh').disabled=true;
   try {
     const result=await fetch('/api/invoices',{cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -77,9 +79,11 @@ async function refresh() {
     selected=next.find(r=>r.number===selected?.number && r.supplier===selected?.supplier);
     rows=next;
     render();
+    controls.forEach(control=>control.disabled=false);
     $('#state').textContent='Updated '+new Date().toLocaleTimeString('en-CA');
   } catch {
     rows=[];render();
+    $('#count').textContent='Waiting for data';
     $('#state').textContent='Data unavailable · Retry refresh';
     $('#metrics').replaceChildren();$('aside').textContent='No current results available.';
   } finally {$('#refresh').disabled=false;}

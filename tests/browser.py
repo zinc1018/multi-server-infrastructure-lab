@@ -30,6 +30,13 @@ with sync_playwright() as pw:
     page.locator("#refresh").click()
     page.wait_for_selector('#state:text("Data unavailable")')
     assert page.locator("tbody tr").count() == 0
+    assert page.locator("input").is_disabled()
+    assert not page.locator("#metrics").inner_text()
+    page.unroute("**/api/invoices")
+    page.locator("#refresh").click()
+    page.wait_for_selector("tbody tr")
+    assert page.locator("input").is_enabled()
+    assert page.locator("tbody tr").count() == 3
     assert not errors, errors
     browser.close()
     print("PASS browser totals, filters, penny exception, mobile width and outage")
