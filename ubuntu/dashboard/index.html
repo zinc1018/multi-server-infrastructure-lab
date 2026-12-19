@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice review · Accounts payable</title>
+<link rel="stylesheet" href="/style.css"><script defer src="/review.js"></script></head>
+<body><header><div><b>AP</b> Accounts payable <span>Synthetic data</span></div></header>
+<main><div class="top"><div><h1>Invoice review</h1><p>Three-way matching · CAD · Read only</p></div>
+<div class="top"><small id="state" role="status">Connecting…</small><button id="refresh">Refresh</button></div></div>
+<section id="metrics" aria-label="Batch totals"></section>
+<div class="grid"><article><div class="toolbar"><nav aria-label="Status filter"><button aria-pressed="true">All</button><button>Review</button><button>Matched</button></nav>
+<input type="search" placeholder="Invoice, supplier or PO" aria-label="Search invoices"></div>
+<div class="scroll"><table><thead><tr><th>Invoice</th><th>Supplier</th><th>Gross</th><th>Decision</th></tr></thead><tbody></tbody></table></div>
+<p class="foot" id="count"></p></article><aside aria-live="polite"></aside></div>
+<p class="foot">A match confirms the recorded amounts and quantities only. Payment and ERP posting require separate approval.</p></main></body></html>

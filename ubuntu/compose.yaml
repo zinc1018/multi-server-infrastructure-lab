@@ -1,21 +1,64 @@
 services:
-  web:
-    image: nginx:alpine
-    container_name: docker-lab-web
-    ports:
-      - "127.0.0.1:8080:80"
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: labadmin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Run sh configure.sh}
+      IMPORT_PASSWORD: ${IMPORT_PASSWORD:?Run sh configure.sh}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?Run sh configure.sh}
     volumes:
-      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ledger:/var/lib/postgresql/data
+      - ./roles.sh:/docker-entrypoint-initdb.d/roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "labadmin", "-d", "lab"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+
+  import:
+    tmpfs: ["/tmp"]
+    build: ./backend
     depends_on:
-      - backend
-    restart: "no"
+      db:
+        condition: service_healthy
+    environment:
+      PGUSER: importer
+      PGPASSWORD: ${IMPORT_PASSWORD:?Run sh configure.sh}
+    command: ["python", "ingest.py", "--init"]
+    read_only: true
+    cap_drop: [ALL]
 
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: docker-lab-api:1.0
-    container_name: docker-lab-backend
-    expose:
-      - "8000"
-    restart: "no"
+    build: ./backend
+    depends_on:
+      import:
+        condition: service_completed_successfully
+    environment:
+      PGUSER: dashboard
+      PGPASSWORD: ${DASHBOARD_PASSWORD:?Run sh configure.sh}
+    expose: ["8000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 8
+
+  web:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:${LAB_PORT:-8080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./dashboard:/usr/share/nginx/html:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  ledger:

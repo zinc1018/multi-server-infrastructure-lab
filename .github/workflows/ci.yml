@@ -1,7 +1,7 @@
 name: Lab integration
 on:
   push:
-    branches: [main]
+    branches: [main, invoice-lab]
   pull_request:
   workflow_dispatch:
 
@@ -16,5 +16,5 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Validate Compose files and test API through NGINX
+      - name: Verify matching, PostgreSQL recovery and both NGINX configurations
         run: bash tests/integration.sh

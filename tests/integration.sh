@@ -1,40 +1,57 @@
 #!/usr/bin/env bash
-# Run from a disposable Linux Docker host. Never touch the live lab project.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-(cd ubuntu && docker compose config --quiet)
 work=$(mktemp -d)
-project="lab-check-$$"
-stack=(docker compose --project-name "$project" -f "$work/compose.yaml")
+stack=(docker compose --project-name "lab-check-$$" --project-directory "$work" --env-file "$work/.env" -f "$work/compose.yaml")
 cleanup() {
     result=$?
-    if (( result != 0 )); then "${stack[@]}" logs --tail=40 || true; fi
-    "${stack[@]}" down --remove-orphans --rmi local || true
+    if (( result != 0 )); then "${stack[@]}" logs --tail=40 backend web || true; fi
+    "${stack[@]}" down -v --remove-orphans --rmi local || true
     rm -rf "$work"
 }
 trap cleanup EXIT
-# Translate the FreeBSD package paths and the VM address for Alpine + Compose DNS.
+cp -R ubuntu/{dashboard,backend,configure.sh,roles.sh,compose*.yaml,nginx.conf} "$work/"
+sh "$work/configure.sh"
+export LAB_PORT=0
+"${stack[@]}" -f "$work/compose.override.yaml" config --quiet
+# Use the actual jail server config with Alpine paths and Compose DNS.
 sed -e 's|/usr/local/etc/nginx/|/etc/nginx/|g' \
     -e 's|/usr/local/www/nginx-dist|/usr/share/nginx/html|g' \
-    -e 's|/usr/local/www/nginx|/usr/share/nginx/html|g' \
-    freebsd/nginx.conf > "$work/nginx.conf"
+    -e 's|/usr/local/www/invoice-lab|/usr/share/nginx/html|g' \
+    freebsd/nginx.conf > "$work/jail.conf"
 sed 's/192\.168\.50\.20:8000/backend:8000/' freebsd/fastapi.conf > "$work/fastapi.conf"
-cp -R ubuntu/backend "$work/backend"
-cat > "$work/compose.yaml" <<'YAML'
+cat > "$work/ci.yaml" <<'YAML'
 services:
-  backend:
-    build: ./backend
-  proxy:
-    image: nginx:alpine
-    depends_on: [backend]
+  web:
     volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./jail.conf:/etc/nginx/nginx.conf:ro
       - ./fastapi.conf:/etc/nginx/conf.d/fastapi.conf:ro
-    ports:
-      - "127.0.0.1::80"
 YAML
-"${stack[@]}" up -d --build
-"${stack[@]}" exec -T proxy nginx -t
-base="http://$("${stack[@]}" port proxy 80)"
-curl -fsS --max-time 5 --retry 8 --retry-delay 2 --retry-all-errors "$base/api/health" >/dev/null
+"${stack[@]}" up -d --build web
+base="http://$("${stack[@]}" port web 80)"
 python3 tests/smoke.py "$base"
+"${stack[@]}" exec -T backend python - -v < tests/test_matching.py || exit 1
+"${stack[@]}" exec -T backend python - <<'PY'
+from storage import connect
+from psycopg.errors import InsufficientPrivilege
+try:
+    with connect() as db:
+        db.execute("DELETE FROM invoices WHERE false")
+except InsufficientPrivilege:
+    print("PASS read-only role")
+else:
+    raise AssertionError("unexpected write permission")
+PY
+stack+=(-f "$work/ci.yaml")
+"${stack[@]}" up -d --no-deps --force-recreate web
+"${stack[@]}" exec -T web nginx -t
+base="http://$("${stack[@]}" port web 80)"
+python3 tests/smoke.py "$base"
+"${stack[@]}" run --rm --no-deps -T import python - < tests/database.py
+"${stack[@]}" stop db
+test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/health")" = 503
+curl -fsS "$base/api/live"
+"${stack[@]}" start db
+curl -fsS --retry 10 --retry-delay 2 --retry-all-errors "$base/api/health"
+curl -fsS "$base/api/invoices" | python3 -c 'import json,sys; rows=json.load(sys.stdin); assert len(rows)==7 and sum(r["conflicts"] for r in rows)==1'
+echo "PASS database outage, recovery and persisted decisions"

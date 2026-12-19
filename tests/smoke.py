@@ -13,7 +13,9 @@ checks = {
     "/api/hello": {"message": "Hello from FastAPI!", "service": "docker-lab"},
 }
 if not args.api_only:
-    checks["/"] = "Welcome to nginx!"
+    checks["/"] = "Invoice review"
+checks["/api/live"] = {"status": "alive"}
+checks["/api/invoices"] = None
 failed = False
 for path, expected in checks.items():
     url = args.base.rstrip("/") + path
@@ -22,7 +24,11 @@ for path, expected in checks.items():
             data = response.read().decode()
             if response.status != 200 or response.url != url:
                 raise ValueError("unexpected status or redirect")
-            if path == "/":
+            if path == "/api/invoices":
+                rows = json.loads(data)
+                if not rows or any(row["status"] not in ("Review", "Matched") for row in rows):
+                    raise ValueError("invalid invoice worklist")
+            elif path == "/":
                 if expected not in data:
                     raise ValueError("missing welcome page")
             elif json.loads(data) != expected:
