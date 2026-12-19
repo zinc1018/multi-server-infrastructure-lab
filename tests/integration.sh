@@ -29,6 +29,7 @@ services:
 YAML
 "${stack[@]}" up -d --build web
 base="http://$("${stack[@]}" port web 80)"
+curl -fsS --max-time 5 --retry 10 --retry-delay 2 --retry-all-errors "$base/api/health" >/dev/null
 python3 tests/smoke.py "$base"
 "${stack[@]}" exec -T backend python - -v < tests/test_matching.py || exit 1
 "${stack[@]}" exec -T backend python - <<'PY'
@@ -44,9 +45,10 @@ else:
 PY
 stack+=(-f "$work/ci.yaml")
 "${stack[@]}" up -d --no-deps --force-recreate web
-"${stack[@]}" exec -T web nginx -t
 base="http://$("${stack[@]}" port web 80)"
+curl -fsS --max-time 5 --retry 10 --retry-delay 2 --retry-all-errors "$base/api/health" >/dev/null
 python3 tests/smoke.py "$base"
+"${stack[@]}" exec -T web nginx -t
 if [[ "${BROWSER_TEST:-0}" == 1 ]]; then python3 tests/browser.py "$base"; fi
 "${stack[@]}" run --rm --no-deps -T import python - < tests/database.py
 "${stack[@]}" stop db
