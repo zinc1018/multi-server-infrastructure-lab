@@ -47,6 +47,7 @@ stack+=(-f "$work/ci.yaml")
 "${stack[@]}" exec -T web nginx -t
 base="http://$("${stack[@]}" port web 80)"
 python3 tests/smoke.py "$base"
+if [[ "${BROWSER_TEST:-0}" == 1 ]]; then python3 tests/browser.py "$base"; fi
 "${stack[@]}" run --rm --no-deps -T import python - < tests/database.py
 "${stack[@]}" stop db
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/health")" = 503
