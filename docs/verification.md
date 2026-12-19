@@ -15,6 +15,14 @@ These results come from the original lab session. The Windows browser checks wer
 
 The four-packet samples describe connectivity during the lab. They do not measure throughput or production availability.
 
+## Storage before provisioning
+
+![FreeBSD zpool list showing zroot1 online with 36.9 G free](screenshots/pool-status.png)
+
+The initial pool check reported **ONLINE**. The 36.9 G free shown by `zpool list` describes pool space. The [dataset listing](screenshots/zfs-baseline.png) shows 35.8 G available to ZFS datasets. These figures measure different things and should not be subtracted to estimate jail size.
+
+The screenshots are cropped excerpts from the original setup session. The [NAT settings](screenshots/virtualbox-nat.png) show the first adapter before the internal network was added. Browser results are documented from manual checks.
+
 ## Repeat the checks
 
 From the repository root on Ubuntu, check the API directly.

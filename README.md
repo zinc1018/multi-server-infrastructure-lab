@@ -36,6 +36,15 @@ The [original Docker proxy](ubuntu/nginx.conf) used Compose DNS to reach `backen
 
 The same ZFS snapshot can seed additional jails. At creation, the clone reported **0 B used and 379 M referenced**. Subsequent writes consume storage, and each writable clone needs its own updates.
 
+## Lab screenshots
+
+These captures show the starting configuration. The [verification record](docs/verification.md) follows the request from the jail through NGINX to FastAPI.
+
+| VirtualBox networking | FreeBSD storage |
+|---|---|
+| [![VirtualBox Adapter 1 attached to NAT](docs/screenshots/virtualbox-nat.png)](docs/screenshots/virtualbox-nat.png) | [![FreeBSD ZFS dataset list before jail provisioning](docs/screenshots/zfs-baseline.png)](docs/screenshots/zfs-baseline.png) |
+| Adapter 1 carries the host port forwards. The second adapter was added later for VM traffic. | The original pool had 35.8 G available before the jail template and clone were created. |
+
 ## Verify the working path
 
 Run from the Windows host with Python 3 and both VMs running.
