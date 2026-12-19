@@ -1,20 +1,34 @@
-# Multi-server infrastructure lab
+# FreeBSD NGINX and Ubuntu FastAPI lab
 
-One Windows browser reaches two services through a single address. NGINX serves the homepage inside a FreeBSD jail and forwards API traffic to FastAPI on a separate Ubuntu VM. The two guests communicate through a VirtualBox internal network.
+[![Lab integration](https://github.com/zinc1018/multi-server-infrastructure-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/zinc1018/multi-server-infrastructure-lab/actions/workflows/ci.yml) · [MIT license](LICENSE)
 
-**[Build the lab](docs/setup.md) · [Review the test evidence](docs/verification.md) · [Run the smoke test](tests/smoke.py)**
+I moved the reverse proxy out of a Docker Compose stack into a ZFS-backed FreeBSD jail. The FastAPI application stayed on Ubuntu. A single browser address now serves both the static homepage and the API.
+
+**[Rebuild the lab](docs/setup.md) · [Inspect test evidence](docs/verification.md) · [Run the smoke test](tests/smoke.py)**
+
+## Request path and network boundaries
 
 ```mermaid
 flowchart TD
-    W["Windows browser · 127.0.0.1:8081"] -->|NAT to port 80| N
-    subgraph F["FreeBSD 15.2 · web01 jail"]
-        N["NGINX"] -->|"/"| H["Static HTML"]
+    subgraph W["Windows host · loopback only"]
+        B["Browser on 127.0.0.1:8081"]
     end
-    N -->|"/api/ via lab-network"| U
-    subgraph L["Ubuntu · Docker Compose"]
-        U["192.168.50.20:8000"] --> A["Uvicorn + FastAPI"]
+    subgraph F["FreeBSD VM · web01 jail"]
+        N["NGINX on port 80"] -->|"/"| H["Local HTML"]
+        N -->|"/api/"| J["em1 · 192.168.50.10"]
     end
+    subgraph U["Ubuntu VM · Docker bridge"]
+        P["enp0s8 · 192.168.50.20:8000"] --> A["Uvicorn and FastAPI"]
+    end
+    B -->|"VirtualBox NAT to 10.0.2.15:80"| N
+    J -->|"Internal network · lab-network"| P
 ```
+
+| Boundary | Routing decision |
+|---|---|
+| Windows to guests | SSH uses separate loopback ports 2222 and 2223. Browser traffic enters through 8081. |
+| FreeBSD host to jail | The jail shares the host network stack. Its IPv4 allowlist includes the NAT and internal addresses. |
+| Ubuntu to container | Only the private IPv4 address publishes port 8000. Other guests on that internal network may reach it. |
 
 ## What changed during the migration
 
@@ -37,6 +51,12 @@ py tests/smoke.py
 | `/api/hello` | `{"message":"Hello from FastAPI!","service":"docker-lab"}` | Full response contract |
 
 The health endpoint returns a fixed response. It checks reachability without probing dependencies. This is a private HTTP lab on a single physical host. It has no TLS, authentication or failover.
+
+## Automated verification
+
+[GitHub Actions](.github/workflows/ci.yml) runs [the integration script](tests/integration.sh) on pushes to main and pull requests. It validates Compose, builds the API image and tests the three routes through an isolated NGINX container. The script translates FreeBSD file paths and replaces the VM address with Docker DNS for this test. VirtualBox forwarding, jail networking and ZFS remain manual checks.
+
+To repeat the CI check locally, run `bash tests/integration.sh` on a Linux host with Docker Compose v2, Bash, curl and Python 3.
 
 ## Reproduction notes
 

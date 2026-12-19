@@ -49,3 +49,54 @@ To undo the proxy change, restore the saved configuration inside web01, then val
 jexec web01 cp /usr/local/etc/nginx/nginx.conf.bak /usr/local/etc/nginx/nginx.conf
 jexec web01 /usr/local/sbin/nginx -t && jexec web01 service nginx reload
 ```
+
+## Selected terminal output
+
+The following excerpts preserve the observed commands and response bodies. Prompts and transfer progress have been omitted. The first pair tests the private route directly from the jail. The second pair tests the same application through NGINX.
+
+```console
+$ jexec web01 fetch -o - http://192.168.50.20:8000/api/health
+{"status":"healthy"}
+$ jexec web01 fetch -o - http://192.168.50.20:8000/api/hello
+{"message":"Hello from FastAPI!","service":"docker-lab"}
+
+$ fetch -qo - http://192.168.50.10/api/health
+{"status":"healthy"}
+$ fetch -qo - http://192.168.50.10/api/hello
+{"message":"Hello from FastAPI!","service":"docker-lab"}
+$ fetch -qo - http://192.168.50.10/ | head
+<!DOCTYPE html>
+<html>
+<head>
+<title>Welcome to nginx!</title>
+```
+
+The Windows host confirmed a TCP listener before the browser checks.
+
+```powershell
+Test-NetConnection 127.0.0.1 -Port 8081
+```
+
+```text
+RemoteAddress    : 127.0.0.1
+RemotePort       : 8081
+InterfaceAlias   : Loopback Pseudo-Interface 1
+SourceAddress    : 127.0.0.1
+TcpTestSucceeded : True
+```
+
+## Local smoke test and negative control
+
+Against a standalone Uvicorn process, the API-only test passed both JSON checks. Running the full test against that same process failed on the homepage with HTTP 404, as expected. This verifies that an API-only deployment cannot pass the full proxy check.
+
+## Docker build and proxy verification
+
+[GitHub Actions run 1](https://github.com/zinc1018/multi-server-infrastructure-lab/actions/runs/50542102461/job/155952069523) built the reconstructed image and validated the NGINX configuration. The first readiness probe received a 502. Two seconds later, the retry succeeded and all three assertions passed. Starting a container does not guarantee its application is ready to accept requests. The script retries the initial probe for a bounded interval and checks each response body separately.
+
+```text
+PASS http://127.0.0.1:32768/api/health
+PASS http://127.0.0.1:32768/api/hello
+PASS http://127.0.0.1:32768/
+```
+
+Port 32768 was dynamically assigned on the CI runner. The Windows lab uses 8081.
